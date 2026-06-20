@@ -1,0 +1,349 @@
+// prisma/schema.prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  // For PostgreSQL, change provider to "postgresql" and set
+  // DATABASE_URL="postgresql://user:password@localhost:5432/nexusplay"
+  url      = env("DATABASE_URL")
+}
+
+// ═══════════════════════════════════════════════════════════
+// AUTH MODELS
+// ═══════════════════════════════════════════════════════════
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  password      String?
+  image         String?
+  bio           String?
+  role          String    @default("USER")
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts        Account[]
+  sessions        Session[]
+  reviews         Review[]
+  wishlist        WishlistEntry[]
+  favorites       Favorite[]
+  preferences     UserPreference?
+  recommendations Recommendation[]
+  activityLogs    ActivityLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ═══════════════════════════════════════════════════════════
+// GAME MODELS
+// ═══════════════════════════════════════════════════════════
+
+model Game {
+  id             String   @id @default(cuid())
+  slug           String   @unique
+  title          String
+  description    String
+  storyOverview  String?
+  coverImage     String
+  releaseDate    DateTime
+  developer      Developer @relation(fields: [developerId], references: [id])
+  developerId    String
+  publisher      Publisher @relation(fields: [publisherId], references: [id])
+  publisherId    String
+
+  price          Float?
+  ageRating      String?
+  playtime       Int?
+
+  ratingAvg      Float    @default(0)
+  ratingCount    Int      @default(0)
+  reviewCount    Int      @default(0)
+
+  isFeatured     Boolean  @default(false)
+  isTrending     Boolean  @default(false)
+  isNewRelease   Boolean  @default(false)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  genres          GameGenre[]
+  platforms       GamePlatform[]
+  tags            GameTag[]
+  screenshots     Screenshot[]
+  trailers        Trailer[]
+  reviews         Review[]
+  wishlists       WishlistEntry[]
+  favorites       Favorite[]
+  recommendations Recommendation[]
+
+  @@index([slug])
+  @@index([releaseDate])
+  @@index([ratingAvg])
+  @@index([isFeatured])
+  @@index([isTrending])
+}
+
+model Developer {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  website     String?
+  logo        String?
+  games       Game[]
+  createdAt   DateTime @default(now())
+
+  @@index([name])
+}
+
+model Publisher {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  website     String?
+  logo        String?
+  games       Game[]
+  createdAt   DateTime @default(now())
+
+  @@index([name])
+}
+
+model Genre {
+  id          String      @id @default(cuid())
+  name        String      @unique
+  slug        String      @unique
+  description String?
+  icon        String?
+  games       GameGenre[]
+
+  @@index([slug])
+}
+
+model GameGenre {
+  gameId  String
+  genreId String
+  game    Game  @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  genre   Genre @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, genreId])
+  @@index([genreId])
+}
+
+model Platform {
+  id    String         @id @default(cuid())
+  name  String         @unique
+  slug  String         @unique
+  games GamePlatform[]
+}
+
+model GamePlatform {
+  gameId     String
+  platformId String
+  game       Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  platform   Platform @relation(fields: [platformId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, platformId])
+  @@index([platformId])
+}
+
+model Tag {
+  id    String    @id @default(cuid())
+  name  String    @unique
+  slug  String    @unique
+  games GameTag[]
+}
+
+model GameTag {
+  gameId String
+  tagId  String
+  game   Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([gameId, tagId])
+  @@index([tagId])
+}
+
+model Screenshot {
+  id        String   @id @default(cuid())
+  gameId    String
+  url       String
+  caption   String?
+  order     Int      @default(0)
+  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([gameId])
+}
+
+model Trailer {
+  id        String   @id @default(cuid())
+  gameId    String
+  url       String
+  title     String?
+  thumbnail String?
+  duration  Int?
+  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([gameId])
+}
+
+// ═══════════════════════════════════════════════════════════
+// REVIEW & RATING MODELS
+// ═══════════════════════════════════════════════════════════
+
+model Review {
+  id                 String   @id @default(cuid())
+  gameId             String
+  userId             String
+  rating             Int
+  title              String
+  body               String
+  helpful            Int      @default(0)
+  unhelpful          Int      @default(0)
+  isVerifiedPurchase Boolean  @default(false)
+  isFeatured         Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([gameId, userId])
+  @@index([gameId])
+  @@index([userId])
+  @@index([rating])
+  @@index([createdAt])
+}
+
+// ═══════════════════════════════════════════════════════════
+// USER INTERACTION MODELS
+// ═══════════════════════════════════════════════════════════
+
+model WishlistEntry {
+  id      String   @id @default(cuid())
+  userId  String
+  gameId  String
+  addedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameId])
+  @@index([userId])
+  @@index([gameId])
+}
+
+model Favorite {
+  id      String   @id @default(cuid())
+  userId  String
+  gameId  String
+  addedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameId])
+  @@index([userId])
+}
+
+// ═══════════════════════════════════════════════════════════
+// USER PREFERENCE MODELS
+// ═══════════════════════════════════════════════════════════
+
+model UserPreference {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  favoriteGenres     String   @default("[]") // JSON-encoded array (SQLite has no native array type)
+  favoritePlatforms  String   @default("[]")
+  theme              String   @default("dark")
+  emailNotifications Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ═══════════════════════════════════════════════════════════
+// AI RECOMMENDATION MODELS
+// ═══════════════════════════════════════════════════════════
+
+model Recommendation {
+  id        String   @id @default(cuid())
+  userId    String
+  gameId    String
+  reason    String
+  score     Float
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, gameId])
+  @@index([userId])
+  @@index([gameId])
+  @@index([score])
+}
+
+// ═══════════════════════════════════════════════════════════
+// ACTIVITY & LOGGING
+// ═══════════════════════════════════════════════════════════
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  gameId    String?
+  metadata  String?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
